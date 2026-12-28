@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Suvarnabhumi Wars — เกมวางแผนกลยุทธ์สุวรรณภูมิ</title>
+  <meta name="description" content="เกมวางแผนกลยุทธ์สไตล์ Travian ธีม 4 เผ่าสุวรรณภูมิ เล่นฟรีบนเบราว์เซอร์ มีระบบทุ่งทรัพยากร 2x, ใจกลางเมือง, แผนที่โลก 15x15 และตั้งหมู่บ้านที่ 2" />
+  <meta property="og:title" content="Suvarnabhumi Wars — เกมวางแผนกลยุทธ์สุวรรณภูมิ" />
+  <meta property="og:description" content="เลือกเผ่า อยุธยา ล้านนา พม่า หรือตองอู สร้างเมือง ฝึกทัพ สำรวจแผนที่ 15x15 และสถาปนาหมู่บ้านใหม่ฟรี" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Prompt', sans-serif;
+      background: radial-gradient(circle at top, #292218 0%, #14110d 100%);
+      color: #f5efe2;
+      min-height: 100vh;
+    }
+    .travian-panel {
+      background: linear-gradient(180deg, #fbf4e4 0%, #efe1c2 100%);
+      color: #291d12;
+      border: 2px solid #8c6239;
+      border-radius: 16px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+    }
+    .map-viewport {
+      position: relative;
+      overflow: hidden;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+      background: radial-gradient(circle at center, #294b3b 0%, #162b22 100%);
+      border-radius: 14px;
+      border: 2px solid #573d1c;
+    }
+    .map-viewport:active { cursor: grabbing; }
+    .tile-river { background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%) !important; border-color: #7dd3fc !important; }
+    .tile-mountain { background: linear-gradient(180deg, #57534e 0%, #292524 100%) !important; border-color: #a8a29e !important; }
+    .tile-ruin { background: linear-gradient(180deg, #78350f 0%, #451a03 100%) !important; border-color: #fbbf24 !important; }
+  </style>
+</head>
+<body class="p-2 sm:p-4">
+  <div class="max-w-7xl mx-auto space-y-3">
+    <!-- แถบหัวเกมและปุ่มสลับหมู่บ้าน -->
+    <header class="travian-panel p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-xl sm:text-2xl font-extrabold text-amber-950">⚔️ Suvarnabhumi Wars</h1>
+          <span class="px-2 py-0.5 text-xs font-bold rounded-full bg-emerald-700 text-white">Speed x2</span>
+          <span id="factionBadge" class="px-2.5 py-0.5 text-xs font-bold rounded-full bg-amber-800 text-amber-100"></span>
+        </div>
+        <div id="villageSwitcher" class="flex flex-wrap gap-1.5 mt-2"></div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="openFactionModal()" class="px-3 py-2 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-xs sm:text-sm font-bold">เปลี่ยนเผ่า</button>
+        <button onclick="copyShareLink()" class="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-bold">แชร์ลิงก์</button>
+        <button onclick="resetGame()" class="px-3 py-2 rounded-xl bg-stone-700 hover:bg-stone-800 text-white text-xs sm:text-sm font-bold">เริ่มใหม่</button>
+      </div>
+    </header>
+
+    <!-- แถบทรัพยากร 5 ชนิด -->
+    <section id="resourceBar" class="grid grid-cols-2 sm:grid-cols-5 gap-2"></section>
+
+    <!-- เมนูหลัก -->
+    <nav class="flex flex-wrap gap-2">
+      <button data-tab="fields" onclick="switchTab('fields')" class="tab-btn px-4 py-2.5 rounded-xl font-bold text-sm bg-amber-600 text-white">🌾 ทุ่งทรัพยากร</button>
+      <button data-tab="village" onclick="switchTab('village')" class="tab-btn px-4 py-2.5 rounded-xl font-bold text-sm bg-stone-800 text-amber-100">🏰 ใจกลางเมือง</button>
+      <button data-tab="barracks" onclick="switchTab('barracks')" class="tab-btn px-4 py-2.5 rounded-xl font-bold text-sm bg-stone-800 text-amber-100">🛡️ ค่ายทหาร & วิจัย</button>
+      <button data-tab="map" onclick="switchTab('map')" class="tab-btn px-4 py-2.5 rounded-xl font-bold text-sm bg-stone-800 text-amber-100">🗺️ แผนที่โลก 15×15</button>
+      <button data-tab="hero" onclick="switchTab('hero')" class="tab-btn px-4 py-2.5 rounded-xl font-bold text-sm bg-stone-800 text-amber-100">👑 เจ้าเมือง</button>
+      <button data-tab="reports" onclick="switchTab('reports')" class="tab-btn px-4 py-2.5 rounded-xl font-bold text-sm bg-stone-800 text-amber-100">📜 รายงาน</button>
+    </nav>
+
+    <!-- พื้นที่เนื้อหาหลัก -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+      <section id="mainContent" class="lg:col-span-8 space-y-3"></section>
+      <aside class="lg:col-span-4 space-y-3">
+        <div class="travian-panel p-4">
+          <h2 class="font-extrabold text-amber-950 mb-2">🏗️ คิวก่อสร้าง (สูงสุด 2)</h2>
+          <div id="buildQueueBox" class="space-y-2 text-sm"></div>
+        </div>
+        <div class="travian-panel p-4">
+          <h2 class="font-extrabold text-amber-950 mb-2">🐎 ขบวนทัพที่กำลังเดิน</h2>
+          <div id="movementsBox" class="space-y-2 text-sm"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- หน้าต่าง Modal กลาง -->
+  <div id="modalBackdrop" class="fixed inset-0 bg-black/70 hidden items-center justify-center p-4 z-50">
+    <div id="modalCard" class="travian-panel max-w-lg w-full p-5 space-y-4"></div>
+  </div>
+
+  <!-- กล่องข้อความแจ้งเตือน -->
+  <div id="toastBox" class="fixed bottom-4 right-4 z-50 space-y-2 pointer-events-none"></div>
+
+  <script>
+    const STORAGE_KEY = 'suvarnabhumi_wars_v1';
+    const SPEED_MULTIPLIER = 2;
+
+    const FACTIONS = {
+      ayutthaya: { name: 'กรุงศรีอยุธยา', color: '#d97706', bonus: 'โบนัสปืนใหญ่ & ค้าขาย +15%' },
+      lanna: { name: 'ล้านนา', color: '#059669', bonus: 'โบนัสป่าไม้ & ลาดตระเวน +15%' },
+      burma: { name: 'พม่า (อังวะ)', color: '#dc2626', bonus: 'โบนัสโจมตีทหารราบ +15%' },
+      taungoo: { name: 'ตองอู', color: '#7c3aed', bonus: 'โบนัสม้าศึก & ความเร็วเดินทัพ +15%' }
+    };
+
+    const RES_META = [
+      { key: 'wood', label: 'ไม้', icon: '🪵' },
+      { key: 'clay', label: 'ดิน', icon: '🧱' },
+      { key: 'iron', label: 'เหล็ก', icon: '⛏️' },
+      { key: 'crop', label: 'ข้าว', icon: '🌾' },
+      { key: 'gold', label: 'ทอง', icon: '🪙' }
+    ];
+
+    const UNIT_DEFS = [
+      { id: 'scout', name: 'หน่วยลาดตระเวน', cost: { wood: 50, clay: 40, iron: 20, crop: 30 }, atk: 10, def: 15, time: 12 },
+      { id: 'infantry', name: 'ไพร่พลรักษาพระองค์', cost: { wood: 70, clay: 60, iron: 50, crop: 40 }, atk: 35, def: 45, time: 15 },
+      { id: 'cavalry', name: 'ม้าศึก / ช้างศึก', cost: { wood: 140, clay: 100, iron: 130, crop: 90 }, atk: 85, def: 65, time: 22 },
+      { id: 'siege', name: 'ปืนใหญ่ / เครื่องยิง', cost: { wood: 240, clay: 160, iron: 220, crop: 100 }, atk: 160, def: 40, time: 30 }
+    ];
+
+    const BUILDING_TYPES = {
+      main: { name: 'ศาลาว่าการ / อาคารหลัก', icon: '🏛️', desc: 'ลดเวลาก่อสร้างและปลดล็อกเมือง' },
+      warehouse: { name: 'คลังสินค้า', icon: '📦', desc: 'เพิ่มความจุไม้ ดิน เหล็ก' },
+      granary: { name: 'ยุ้งฉาง', icon: '🏚️', desc: 'เพิ่มความจุข้าว' },
+      palace: { name: 'พระราชวัง', icon: '👑', desc: 'ใช้สถาปนาหมู่บ้านใหม่ (Lv.3+)' },
+      market: { name: 'ตลาด', icon: '⚖️', desc: 'แลกเปลี่ยนทรัพยากร' },
+      townhall: { name: 'ศาลากลาง', icon: '🎉', desc: 'จัดงานฉลองเพิ่มคะแนนวัฒนธรรม' }
+    };
+
+    let mapPan = { x: 0, y: 0, startX: 0, startY: 0, dragging: false, moved: false };
+
+    function makeVillage(id, name, x, y, isCapital = false) {
+      const fields = [];
+      for (let i = 0; i < 18; i++) {
+        const type = i < 4 ? 'wood' : i < 8 ? 'clay' : i < 12 ? 'iron' : 'crop';
+        fields.push({ id: i, type, level: isCapital ? 1 : 0 });
+      }
+      const buildings = Array.from({ length: 12 }, (_, idx) => ({
+        slot: idx,
+        type: idx === 0 ? 'main' : idx === 1 ? 'warehouse' : idx === 2 ? 'granary' : idx === 3 && isCapital ? 'palace' : null,
+        level: idx === 0 ? 1 : idx === 1 ? 1 : idx === 2 ? 1 : idx === 3 && isCapital ? 3 : 0
+      }));
+      return {
+        id, name, x, y,
+        res: { wood: 900, clay: 900, iron: 800, crop: 1000, gold: 400 },
+        storage: { wood: 3500, clay: 3500, iron: 3500, crop: 3500 },
+        fields,
+        buildings,
+        queue: [],
+        researched: { scout: true, infantry: true, cavalry: false, siege: false },
+        troops: { scout: isCapital ? 4 : 0, infantry: isCapital ? 25 : 0, cavalry: isCapital ? 8 : 0, siege: isCapital ? 2 : 0 }
+      };
+    }
+
+    function createInitialState(factionId = 'ayutthaya') {
+      const worldTiles = [];
+      for (let y = -7; y <= 7; y++) {
+        for (let x = -7; x <= 7; x++) {
+          if (x === 0 && y === 0) {
+            worldTiles.push({ x, y, type: 'player_village', villageId: 'v1', name: 'เมืองหลวงสุวรรณภูมิ' });
+          } else if (x === 2 && y === 0) {
+            worldTiles.push({ x, y, type: 'river', name: 'แม่น้ำเจ้าพระยา' });
+          } else if ((Math.abs(x) === 3 && Math.abs(y) === 3) || (Math.abs(x) === 5 && y === 0)) {
+            worldTiles.push({ x, y, type: 'empty_valley', name: 'หุบเขาว่าง (ตั้งเมืองได้)' });
+          } else if (Math.abs(x) >= 6 || Math.abs(y) >= 6) {
+            worldTiles.push({ x, y, type: 'mountain', name: 'เทือกเขาตะนาวศรี' });
+          } else if ((x + y * 2) % 7 === 0) {
+            worldTiles.push({ x, y, type: 'ruin', name: 'โบราณสถานร้าง' });
+          } else if ((x + y) % 4 === 0) {
+            worldTiles.push({ x, y, type: 'oasis', name: 'โอเอซิสอุดมสมบูรณ์' });
+          } else if (Math.abs(x * y) % 6 === 0 && (x !== 0 && y !== 0)) {
+            worldTiles.push({ x, y, type: 'camp', name: 'ค่ายโจรชายแดน' });
+          } else {
+            worldTiles.push({ x, y, type: 'wild', name: 'ป่าทึบ' });
+          }
+        }
+      }
+
+      return {
+        faction: factionId,
+        activeTab: 'fields',
+        activeVillageId: 'v1',
+        villages: [makeVillage('v1', 'เมืองหลวงสุวรรณภูมิ', 0, 0, true)],
+        worldTiles,
+        movements: [],
+        reports: [],
+        hero: { name: 'ขุนศึกสุวรรณ', hp: 100, xp: 0, adventures: 0 }
+      };
+    }
+
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.villages) && parsed.villages.length > 0) return parsed;
+        }
+      } catch (e) {
+        console.warn('โหลดเซฟไม่สำเร็จ:', e);
+      }
+      return createInitialState('ayutthaya');
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('บันทึกเซฟไม่สำเร็จ:', e);
+      }
+    }
+
+    function getActiveVillage() {
+      return state.villages.find(v => v.id === state.activeVillageId) || state.villages[0];
+    }
+
+    function getProductionPerHour(village) {
+      const prod = { wood: 20, clay: 20, iron: 20, crop: 25, gold: 10 };
+      village.fields.forEach(f => {
+        const rate = (18 + f.level * 24) * SPEED_MULTIPLIER;
+        prod[f.type] += rate;
+      });
+      return prod;
+    }
+
+    function getUpgradeCost(level) {
+      const factor = Math.pow(1.45, level);
+      return {
+        wood: Math.round(90 * factor),
+        clay: Math.round(80 * factor),
+        iron: Math.round(65 * factor),
+        crop: Math.round(50 * factor),
+        timeSec: Math.round(12 + level * 8)
+      };
+    }
+
+    function canAfford(res, cost) {
+      return ['wood', 'clay', 'iron', 'crop'].every(k => (res[k] || 0) >= (cost[k] || 0));
+    }
+
+    function payCost(res, cost) {
+      ['wood', 'clay', 'iron', 'crop'].forEach(k => {
+        res[k] = Math.max(0, (res[k] || 0) - (cost[k] || 0));
+      });
+    }
+
+    function showToast(msg) {
+      const box = document.getElementById('toastBox');
+      const div = document.createElement('div');
+      div.className = 'bg-stone-900 text-amber-100 border border-amber-500/60 px-4 py-2.5 rounded-xl shadow-lg text-sm font-semibold';
+      div.textContent = msg;
+      box.appendChild(div);
+      setTimeout(() => div.remove(), 2600);
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      saveState();
+      renderAll();
+    }
+
+    function switchVillage(vid) {
+      state.activeVillageId = vid;
+      saveState();
+      renderAll();
+    }
+
+    function renderAll() {
+      const f = FACTIONS[state.faction] || FACTIONS.ayutthaya;
+      document.getElementById('factionBadge').textContent = `เผ่า${f.name}`;
+
+      // แถบสลับหมู่บ้าน
+      const switcher = document.getElementById('villageSwitcher');
+      switcher.innerHTML = state.villages.map(v => {
+        const active = v.id === state.activeVillageId;
+        return `<button onclick="switchVillage('${v.id}')" class="px-3 py-1 rounded-lg text-xs font-bold border ${active ? 'bg-amber-900 text-amber-100 border-amber-950' : 'bg-white/70 text-stone-800 border-amber-700/40'}">${v.name} (${v.x},${v.y})</button>`;
+      }).join('');
+
+      // แถบทรัพยากร
+      const v = getActiveVillage();
+      const prod = getProductionPerHour(v);
+      document.getElementById('resourceBar').innerHTML = RES_META.map(r => {
+        const val = Math.floor(v.res[r.key] || 0);
+        const cap = v.storage[r.key] ? ` / ${v.storage[r.key]}` : '';
+        return `
+          <div class="travian-panel px-3 py-2 flex items-center justify-between">
+            <div>
+              <div class="text-xs text-stone-600">${r.icon} ${r.label}</div>
+              <div class="font-extrabold text-sm sm:text-base text-stone-900">${val.toLocaleString()}<span class="text-[11px] font-normal text-stone-500">${cap}</span></div>
+            </div>
+            <div class="text-[11px] font-bold text-emerald-700">+${Math.round(prod[r.key])}/ชม.</div>
+          </div>
+        `;
+      }).join('');
+
+      // สีปุ่มแท็บ
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const isActive = btn.dataset.tab === state.activeTab;
+        btn.className = `tab-btn px-4 py-2.5 rounded-xl font-bold text-sm ${isActive ? 'bg-amber-600 text-white shadow' : 'bg-stone-800 text-amber-100 hover:bg-stone-700'}`;
+      });
+
+      renderMainTab(v);
+      renderSidebar(v);
+    }
+
+    function renderMainTab(v) {
+      const el = document.getElementById('mainContent');
+      if (state.activeTab === 'fields') {
+        el.innerHTML = `
+          <div class="travian-panel p-4">
+            <h2 class="font-extrabold text-lg text-amber-950 mb-3">🌾 ทุ่งทรัพยากรรอบเมือง (Speed x${SPEED_MULTIPLIER})</h2>
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+              ${v.fields.map(f => {
+                const meta = RES_META.find(m => m.key === f.type);
+                const cost = getUpgradeCost(f.level);
+                const ok = canAfford(v.res, cost);
+                return `
+                  <button onclick="openUpgradeFieldModal(${f.id})" class="p-3 rounded-xl border-2 text-center transition ${ok ? 'bg-emerald-50 hover:bg-emerald-100 border-emerald-600' : 'bg-stone-200/80 hover:bg-stone-300 border-stone-400'}">
+                    <div class="text-2xl">${meta.icon}</div>
+                    <div class="text-xs font-bold text-stone-800 mt-1">${meta.label}</div>
+                    <div class="text-xs font-extrabold ${ok ? 'text-emerald-700' : 'text-stone-600'}">Lv.${f.level}</div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      } else if (state.activeTab === 'village') {
+        el.innerHTML = `
+          <div class="travian-panel p-4">
+            <h2 class="font-extrabold text-lg text-amber-950 mb-3">🏰 ใจกลางเมือง — ${v.name}</h2>
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+              ${v.buildings.map(b => {
+                const def = b.type ? BUILDING_TYPES[b.type] : null;
+                return `
+                  <button onclick="openBuildingModal(${b.slot})" class="p-3.5 rounded-xl border-2 ${def ? 'bg-amber-50 border-amber-700 hover:bg-amber-100' : 'bg-stone-200/70 border-dashed border-stone-500 hover:bg-stone-300'} text-center">
+                    <div class="text-3xl">${def ? def.icon : '🕳️'}</div>
+                    <div class="text-xs font-extrabold text-stone-900 mt-1">${def ? def.name : 'หลุมว่าง'}</div>
+                    <div class="text-[11px] text-stone-600">${def ? `เลเวล ${b.level}` : 'คลิกเพื่อสร้าง'}</div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      } else if (state.activeTab === 'barracks') {
+        el.innerHTML = `
+          <div class="travian-panel p-4 space-y-3">
+            <h2 class="font-extrabold text-lg text-amber-950">🛡️ ค่ายทหาร & วิจัยยูนิต</h2>
+            ${UNIT_DEFS.map(u => {
+              const unlocked = !!v.researched[u.id];
+              const count = v.troops[u.id] || 0;
+              return `
+                <div class="p-3 rounded-xl bg-white/80 border border-amber-700/30 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div class="font-bold text-stone-900">${u.name} <span class="text-xs text-amber-800">(มีอยู่ ${count} นาย)</span></div>
+                    <div class="text-xs text-stone-600">โจมตี ${u.atk} • ป้องกัน ${u.def} • ใช้ ไม้ ${u.cost.wood} ดิน ${u.cost.clay} เหล็ก ${u.cost.iron} ข้าว ${u.cost.crop}</div>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    ${unlocked
+                      ? `<input id="train_${u.id}" type="number" min="1" value="5" class="w-20 px-2 py-1.5 rounded-lg border border-stone-400 text-stone-900 text-sm font-bold" />
+                         <button onclick="trainUnit('${u.id}')" class="px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold">ฝึกทัพ</button>`
+                      : `<button onclick="researchUnit('${u.id}')" class="px-3 py-1.5 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold">วิจัยปลดล็อก</button>`
+                    }
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else if (state.activeTab === 'map') {
+        el.innerHTML = `
+          <div class="travian-panel p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <h2 class="font-extrabold text-stone-900">แผนที่โลก 15×15 (ลากเลื่อนได้)</h2>
+              <span class="text-xs text-stone-600">🏰 เมือง • 🏞️ ตั้งเมือง • 🌊 แม่น้ำ • ⛰️ ภูเขา • 🏛️ โบราณสถาน • 🏕️ ค่ายโจร</span>
+            </div>
+            <div id="mapViewport" class="map-viewport h-[430px] flex items-center justify-center">
+              <div id="mapGrid" class="grid gap-1 p-4" style="grid-template-columns: repeat(15, minmax(0, 1fr)); transform: translate(${mapPan.x}px, ${mapPan.y}px);">
+                ${state.worldTiles.map(t => {
+                  const icon = t.type === 'player_village' ? '🏰'
+                    : t.type === 'empty_valley' ? '🏞️'
+                    : t.type === 'river' ? '🌊'
+                    : t.type === 'mountain' ? '⛰️'
+                    : t.type === 'ruin' ? '🏛️'
+                    : t.type === 'oasis' ? '🌴'
+                    : t.type === 'camp' ? '🏕️' : '🌲';
+                  const extraClass = t.type === 'river' ? 'tile-river'
+                    : t.type === 'mountain' ? 'tile-mountain'
+                    : t.type === 'ruin' ? 'tile-ruin'
+                    : 'bg-emerald-900/80 hover:bg-amber-700/85';
+                  return `
+                    <button title="${t.name} (${t.x}, ${t.y})" onclick="if(!mapPan.moved) openTileAction(${t.x}, ${t.y})" class="w-11 h-11 rounded-lg border border-amber-200/35 ${extraClass} flex flex-col items-center justify-center text-white">
+                      <span class="text-sm leading-none">${icon}</span>
+                      <span class="text-[8px] opacity-85">${t.x},${t.y}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+        bindMapPanEvents();
+      } else if (state.activeTab === 'hero') {
+        el.innerHTML = `
+          <div class="travian-panel p-4 space-y-3">
+            <h2 class="font-extrabold text-lg text-amber-950">👑 เจ้าเมือง: ${state.hero.name}</h2>
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="p-3 rounded-xl bg-white/80"><div class="text-xs text-stone-500">พลังชีวิต</div><div class="font-extrabold text-emerald-700">${state.hero.hp} / 100</div></div>
+              <div class="p-3 rounded-xl bg-white/80"><div class="text-xs text-stone-500">ประสบการณ์</div><div class="font-extrabold text-amber-800">${state.hero.xp} XP</div></div>
+              <div class="p-3 rounded-xl bg-white/80"><div class="text-xs text-stone-500">ผจญภัยสำเร็จ</div><div class="font-extrabold text-stone-900">${state.hero.adventures} ครั้ง</div></div>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="sendHeroAdventure()" class="px-4 py-2 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-sm font-bold">ออกผจญภัย</button>
+              <button onclick="healHero()" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold">ฟื้นฟูพลัง (100 ทอง)</button>
+            </div>
+          </div>
+        `;
+      } else {
+        el.innerHTML = `
+          <div class="travian-panel p-4 space-y-2">
+            <h2 class="font-extrabold text-lg text-amber-950">📜 รายงานการรบและเหตุการณ์</h2>
+            ${state.reports.length === 0 ? '<p class="text-sm text-stone-600">ยังไม่มีรายงาน</p>' : state.reports.map(r => `
+              <div class="p-3 rounded-xl bg-white/80 border border-amber-700/30 text-sm">
+                <div class="font-bold text-stone-900">${r.title}</div>
+                <div class="text-xs text-stone-600">${r.detail}</div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }
+    }
+
+    function renderSidebar(v) {
+      const qBox = document.getElementById('buildQueueBox');
+      qBox.innerHTML = v.queue.length === 0
+        ? '<div class="text-stone-500">ไม่มีงานก่อสร้างค้าง</div>'
+        : v.queue.map(q => `<div class="p-2 rounded-lg bg-white/75 flex justify-between"><span>${q.label}</span><span class="font-bold text-amber-800">${Math.max(0, Math.ceil(q.remaining))}วิ</span></div>`).join('');
+
+      const mBox = document.getElementById('movementsBox');
+      mBox.innerHTML = state.movements.length === 0
+        ? '<div class="text-stone-500">ไม่มีขบวนทัพเคลื่อนที่</div>'
+        : state.movements.map(m => `<div class="p-2 rounded-lg bg-white/75 flex justify-between"><span>${m.typeLabel} (${m.targetX},${m.targetY})</span><span class="font-bold text-emerald-700">${Math.max(0, Math.ceil(m.remaining))}วิ</span></div>`).join('');
+    }
+
+    function openUpgradeFieldModal(fieldId) {
+      const v = getActiveVillage();
+      const f = v.fields[fieldId];
+      const cost = getUpgradeCost(f.level);
+      const ok = canAfford(v.res, cost);
+      openModal(`
+        <h3 class="text-lg font-extrabold text-amber-950">ยืนยันอัปเกรดทุ่งทรัพยากร Lv.${f.level} → Lv.${f.level + 1}</h3>
+        <p class="text-sm text-stone-700">ใช้ไม้ ${cost.wood} • ดิน ${cost.clay} • เหล็ก ${cost.iron} • ข้าว ${cost.crop} (${cost.timeSec} วิ)</p>
+        <div class="flex justify-end gap-2">
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-stone-300 text-stone-900 font-bold text-sm">ยกเลิก</button>
+          <button ${ok ? '' : 'disabled'} onclick="confirmUpgradeField(${fieldId})" class="px-4 py-2 rounded-xl ${ok ? 'bg-emerald-700 hover:bg-emerald-800 text-white' : 'bg-stone-400 text-stone-700'} font-bold text-sm">ยืนยันอัปเกรด</button>
+        </div>
+      `);
+    }
+
+    function confirmUpgradeField(fieldId) {
+      const v = getActiveVillage();
+      if (v.queue.length >= 2) { showToast('คิวก่อสร้างเต็มแล้ว (สูงสุด 2)'); closeModal(); return; }
+      const f = v.fields[fieldId];
+      const cost = getUpgradeCost(f.level);
+      if (!canAfford(v.res, cost)) { showToast('ทรัพยากรไม่พอ'); return; }
+      payCost(v.res, cost);
+      const meta = RES_META.find(m => m.key === f.type);
+      v.queue.push({ kind: 'field', fieldId, label: `${meta.label} Lv.${f.level + 1}`, remaining: cost.timeSec });
+      closeModal();
+      saveState();
+      renderAll();
+      showToast('เริ่มก่อสร้างทุ่งทรัพยากรแล้ว');
+    }
+
+    function openBuildingModal(slot) {
+      const v = getActiveVillage();
+      const b = v.buildings[slot];
+      if (!b.type) {
+        openModal(`
+          <h3 class="text-lg font-extrabold text-amber-950">เลือกสิ่งก่อสร้าง (หลุมที่ ${slot + 1})</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            ${Object.entries(BUILDING_TYPES).map(([key, def]) => `
+              <button onclick="buildInSlot(${slot}, '${key}')" class="p-3 rounded-xl bg-white/85 hover:bg-amber-100 border border-amber-700/40 text-left">
+                <div class="font-bold text-stone-900">${def.icon} ${def.name}</div>
+                <div class="text-xs text-stone-600">${def.desc}</div>
+              </button>
+            `).join('')}
+          </div>
+          <div class="flex justify-end"><button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-stone-300 text-stone-900 font-bold text-sm">ปิด</button></div>
+        `);
+      } else {
+        const def = BUILDING_TYPES[b.type];
+        const cost = getUpgradeCost(b.level);
+        openModal(`
+          <h3 class="text-lg font-extrabold text-amber-950">${def.icon} ${def.name} (Lv.${b.level})</h3>
+          <p class="text-sm text-stone-700">${def.desc}</p>
+          <div class="flex justify-end gap-2">
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-stone-300 text-stone-900 font-bold text-sm">ปิด</button>
+            <button onclick="upgradeBuildingSlot(${slot})" class="px-4 py-2 rounded-xl bg-amber-700 hover:bg-amber-800 text-white font-bold text-sm">อัปเกรด (ไม้ ${cost.wood})</button>
+          </div>
+        `);
+      }
+    }
+
+    function buildInSlot(slot, type) {
+      const v = getActiveVillage();
+      const cost = getUpgradeCost(0);
+      if (!canAfford(v.res, cost)) { showToast('ทรัพยากรไม่พอ'); return; }
+      payCost(v.res, cost);
+      v.buildings[slot] = { slot, type, level: 1 };
+      closeModal();
+      saveState();
+      renderAll();
+      showToast(`สร้าง ${BUILDING_TYPES[type].name} สำเร็จ`);
+    }
+
+    function upgradeBuildingSlot(slot) {
+      const v = getActiveVillage();
+      const b = v.buildings[slot];
+      const cost = getUpgradeCost(b.level);
+      if (!canAfford(v.res, cost)) { showToast('ทรัพยากรไม่พอ'); return; }
+      payCost(v.res, cost);
+      b.level += 1;
+      closeModal();
+      saveState();
+      renderAll();
+      showToast(`อัปเกรดเป็น Lv.${b.level} แล้ว`);
+    }
+
+    function researchUnit(unitId) {
+      const v = getActiveVillage();
+      const u = UNIT_DEFS.find(x => x.id === unitId);
+      const cost = { wood: u.cost.wood * 2, clay: u.cost.clay * 2, iron: u.cost.iron * 2, crop: u.cost.crop * 2 };
+      if (!canAfford(v.res, cost)) { showToast('ทรัพยากรสำหรับวิจัยไม่พอ'); return; }
+      payCost(v.res, cost);
+      v.researched[unitId] = true;
+      saveState();
+      renderAll();
+      showToast(`วิจัย ${u.name} สำเร็จ`);
+    }
+
+    function trainUnit(unitId) {
+      const v = getActiveVillage();
+      const u = UNIT_DEFS.find(x => x.id === unitId);
+      const qty = Math.max(1, parseInt(document.getElementById(`train_${unitId}`)?.value || '1', 10));
+      const cost = { wood: u.cost.wood * qty, clay: u.cost.clay * qty, iron: u.cost.iron * qty, crop: u.cost.crop * qty };
+      if (!canAfford(v.res, cost)) { showToast('ทรัพยากรฝึกทหารไม่พอ'); return; }
+      payCost(v.res, cost);
+      v.troops[unitId] = (v.troops[unitId] || 0) + qty;
+      saveState();
+      renderAll();
+      showToast(`ฝึก ${u.name} เพิ่ม ${qty} นาย`);
+    }
+
+    function openTileAction(x, y) {
+      const tile = state.worldTiles.find(t => t.x === x && t.y === y);
+      if (!tile) return;
+      const v = getActiveVillage();
+      const canFound = tile.type === 'empty_valley' && (v.troops.scout || 0) >= 2 && state.villages.length < 3;
+      openModal(`
+        <h3 class="text-lg font-extrabold text-amber-950">${tile.name} (${x}, ${y})</h3>
+        <p class="text-sm text-stone-700">เลือกคำสั่งสำหรับพิกัดนี้</p>
+        <div class="flex flex-wrap gap-2">
+          ${tile.type === 'empty_valley'
+            ? `<button ${canFound ? '' : 'disabled'} onclick="foundVillageAt(${x}, ${y})" class="px-4 py-2 rounded-xl ${canFound ? 'bg-emerald-700 text-white' : 'bg-stone-300 text-stone-600'} text-sm font-bold">🏰 สถาปนาหมู่บ้านใหม่ (ใช้ลาดตระเวน 2)</button>`
+            : `<button onclick="sendRaid(${x}, ${y})" class="px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-sm font-bold">⚔️ ส่งทัพปล้น/โจมตี</button>`
+          }
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-stone-300 text-stone-900 text-sm font-bold">ปิด</button>
+        </div>
+      `);
+    }
+
+    function foundVillageAt(x, y) {
+      const v = getActiveVillage();
+      if ((v.troops.scout || 0) < 2) { showToast('ต้องมีหน่วยลาดตระเวนอย่างน้อย 2 นาย'); return; }
+      v.troops.scout -= 2;
+      const newId = `v${state.villages.length + 1}`;
+      const name = `เมืองสาขา ${state.villages.length + 1}`;
+      state.villages.push(makeVillage(newId, name, x, y, false));
+      const tile = state.worldTiles.find(t => t.x === x && t.y === y);
+      if (tile) { tile.type = 'player_village'; tile.villageId = newId; tile.name = name; }
+      state.activeVillageId = newId;
+      state.reports.unshift({ title: `สถาปนา ${name} สำเร็จ`, detail: `ตั้งเมืองใหม่ที่พิกัด (${x}, ${y})` });
+      closeModal();
+      saveState();
+      renderAll();
+      showToast(`สถาปนา ${name} สำเร็จ!`);
+    }
+
+    function sendRaid(x, y) {
+      const v = getActiveVillage();
+      const sent = Math.min(10, v.troops.infantry || 0);
+      if (sent <= 0) { showToast('ไม่มีไพร่พลในเมืองนี้'); return; }
+      v.troops.infantry -= sent;
+      state.movements.push({ typeLabel: `ปล้น ${sent} นาย`, targetX: x, targetY: y, remaining: 8, sent });
+      closeModal();
+      saveState();
+      renderAll();
+      showToast(`ส่งทัพไปยัง (${x}, ${y}) แล้ว`);
+    }
+
+    function sendHeroAdventure() {
+      state.hero.adventures += 1;
+      state.hero.xp += 35;
+      state.hero.hp = Math.max(20, state.hero.hp - 10);
+      const v = getActiveVillage();
+      v.res.gold += 150;
+      v.res.wood += 250;
+      state.reports.unshift({ title: 'เจ้าเมืองกลับจากการผจญภัย', detail: 'ได้รับ +150 ทอง, +250 ไม้ และ +35 XP' });
+      saveState();
+      renderAll();
+      showToast('ผจญภัยสำเร็จ! ได้รับทองและไม้');
+    }
+
+    function healHero() {
+      const v = getActiveVillage();
+      if ((v.res.gold || 0) < 100) { showToast('ทองไม่พอ (ต้องการ 100 ทอง)'); return; }
+      v.res.gold -= 100;
+      state.hero.hp = 100;
+      saveState();
+      renderAll();
+      showToast('ฟื้นฟูพลังเจ้าเมืองเต็ม 100 แล้ว');
+    }
+
+    function openFactionModal() {
+      openModal(`
+        <h3 class="text-lg font-extrabold text-amber-950">เลือกเผ่าสุวรรณภูมิ</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          ${Object.entries(FACTIONS).map(([id, f]) => `
+            <button onclick="selectFaction('${id}')" class="p-3 rounded-xl bg-white/85 hover:bg-amber-100 border border-amber-700/40 text-left">
+              <div class="font-bold text-stone-900">${f.name}</div>
+              <div class="text-xs text-stone-600">${f.bonus}</div>
+            </button>
+          `).join('')}
+        </div>
+      `);
+    }
+
+    function selectFaction(id) {
+      state.faction = id;
+      closeModal();
+      saveState();
+      renderAll();
+      showToast(`เปลี่ยนเป็นเผ่า${FACTIONS[id].name}`);
+    }
+
+    function openModal(html) {
+      const backdrop = document.getElementById('modalBackdrop');
+      document.getElementById('modalCard').innerHTML = html;
+      backdrop.classList.remove('hidden');
+      backdrop.classList.add('flex');
+    }
+
+    function closeModal() {
+      const backdrop = document.getElementById('modalBackdrop');
+      backdrop.classList.add('hidden');
+      backdrop.classList.remove('flex');
+    }
+
+    function copyShareLink() {
+      const url = window.location.href;
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('คัดลอกลิงก์เกมแล้ว!');
+      } catch (e) {
+        showToast('คัดลอกไม่สำเร็จ กรุณาคัดลอก URL จากแถบที่อยู่');
+      }
+    }
+
+    function resetGame() {
+      localStorage.removeItem(STORAGE_KEY);
+      state = createInitialState(state.faction);
+      saveState();
+      renderAll();
+      showToast('เริ่มเกมใหม่เรียบร้อย');
+    }
+
+    function bindMapPanEvents() {
+      const vp = document.getElementById('mapViewport');
+      const grid = document.getElementById('mapGrid');
+      if (!vp || !grid) return;
+
+      const startDrag = (cx, cy) => {
+        mapPan.dragging = true;
+        mapPan.moved = false;
+        mapPan.startX = cx - mapPan.x;
+        mapPan.startY = cy - mapPan.y;
+      };
+
+      const moveDrag = (cx, cy) => {
+        if (!mapPan.dragging) return;
+        const nx = Math.max(-260, Math.min(260, cx - mapPan.startX));
+        const ny = Math.max(-260, Math.min(260, cy - mapPan.startY));
+        if (Math.hypot(nx - mapPan.x, ny - mapPan.y) > 5) mapPan.moved = true;
+        mapPan.x = nx;
+        mapPan.y = ny;
+        grid.style.transform = `translate(${mapPan.x}px, ${mapPan.y}px)`;
+      };
+
+      const endDrag = () => {
+        mapPan.dragging = false;
+        setTimeout(() => { mapPan.moved = false; }, 60);
+      };
+
+      vp.onmousedown = (e) => startDrag(e.clientX, e.clientY);
+      window.onmousemove = (e) => moveDrag(e.clientX, e.clientY);
+      window.onmouseup = endDrag;
+
+      vp.ontouchstart = (e) => {
+        const t = e.touches[0];
+        if (t) startDrag(t.clientX, t.clientY);
+      };
+      vp.ontouchmove = (e) => {
+        const t = e.touches[0];
+        if (t) moveDrag(t.clientX, t.clientY);
+      };
+      vp.ontouchend = endDrag;
+    }
+
+    // ลูปเดินเวลา (ทุก 1 วินาที)
+    setInterval(() => {
+      state.villages.forEach(v => {
+        const prod = getProductionPerHour(v);
+        ['wood', 'clay', 'iron', 'crop'].forEach(k => {
+          v.res[k] = Math.min(v.storage[k], (v.res[k] || 0) + prod[k] / 3600);
+        });
+        v.res.gold = (v.res.gold || 0) + prod.gold / 3600;
+
+        for (let i = v.queue.length - 1; i >= 0; i--) {
+          v.queue[i].remaining -= 1;
+          if (v.queue[i].remaining <= 0) {
+            const item = v.queue[i];
+            if (item.kind === 'field') v.fields[item.fieldId].level += 1;
+            v.queue.splice(i, 1);
+          }
+        }
+      });
+
+      for (let i = state.movements.length - 1; i >= 0; i--) {
+        state.movements[i].remaining -= 1;
+        if (state.movements[i].remaining <= 0) {
+          const m = state.movements[i];
+          const v = getActiveVillage();
+          const loot = 220 * (m.sent || 1);
+          v.res.wood = Math.min(v.storage.wood, v.res.wood + loot);
+          v.res.clay = Math.min(v.storage.clay, v.res.clay + loot);
+          v.troops.infantry = (v.troops.infantry || 0) + (m.sent || 0);
+          state.reports.unshift({
+            title: `ปล้นสำเร็จที่ (${m.targetX}, ${m.targetY})`,
+            detail: `นำทัพกลับปลอดภัย ${m.sent} นาย ได้ไม้และดินอย่างละ +${loot}`
+          });
+          state.movements.splice(i, 1);
+        }
+      }
+
+      saveState();
+      renderAll();
+    }, 1000);
+
+    renderAll();
+  </script>
+</body>
+</html>
